@@ -1,7 +1,7 @@
 # repo-harden
 
 > **Audit, harden, and manage your repositories — from one static binary.**
-> Read-only security posture across **GitHub, GitLab, Gitea & Forgejo** · reversible GitHub hardening · bulk GitHub Actions control.
+> Read-only security posture across **GitHub, GitLab, Gitea, Forgejo & Bitbucket Cloud** · reversible GitHub hardening · bulk GitHub Actions control.
 
 [![CI](https://github.com/26zl/repo-harden/actions/workflows/ci.yml/badge.svg)](https://github.com/26zl/repo-harden/actions/workflows/ci.yml) [![Go Reference](https://pkg.go.dev/badge/github.com/26zl/repo-harden.svg)](https://pkg.go.dev/github.com/26zl/repo-harden) ![Go 1.26.11+](https://img.shields.io/badge/Go-1.26.11%2B-00ADD8?logo=go&logoColor=white) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -17,7 +17,7 @@
 
 Three things, no infrastructure — just a local binary and a token:
 
-- **Audit (read-only, multi-forge).** Scan your repos against a security baseline and get a posture score. Full catalog on **GitHub** (65+ checks, including workflow supply-chain, release provenance, runner hygiene, and cloud-OIDC trust); a portable subset — with pipeline supply-chain checks — on **GitLab, Gitea, and Forgejo**. Output as table, JSON, Markdown, SARIF, or a shields.io score badge, with OpenSSF Scorecard/SLSA/CIS framework references attached.
+- **Audit (read-only, multi-forge).** Scan your repos against a security baseline and get a posture score. Full catalog on **GitHub** (65+ checks, including workflow supply-chain, release provenance, runner hygiene, and cloud-OIDC trust); a portable subset — with pipeline supply-chain checks — on **GitLab, Gitea, Forgejo, and Bitbucket Cloud**. Output as table, JSON, Markdown, SARIF, or a shields.io score badge, with OpenSSF Scorecard/SLSA/CIS framework references attached.
 - **Harden + revert (GitHub).** Apply the free security baseline — branch protection, read-only `GITHUB_TOKEN`, Dependabot, secret/code scanning — across every eligible repo at once. Host- and account-bound state records applied, pending, or ambiguous mutations so `revert` can restore verified changes safely. Forks and archived repos are skipped by default unless you opt in. 8 auto-fixable controls are reversible.
 - **Actions management (GitHub).** Bulk enable/disable Actions workflows — per repo or across eligible repos — when you hit free-minute limits, with saved state so you can restore.
 
@@ -32,7 +32,7 @@ go install github.com/26zl/repo-harden/cmd/repo-harden@latest
 # Authenticate before running GitHub API commands (`GITHUB_TOKEN` also works)
 gh auth login
 
-# See where eligible repos stand (read-only) — works on GitLab/Gitea/Forgejo too
+# See where eligible repos stand (read-only) — works on GitLab/Gitea/Forgejo/Bitbucket too
 repo-harden audit                          # eligible affiliated repos visible to the token
 repo-harden audit --repo me/app,me/lib     # just these — skips the full scan, much faster
 repo-harden audit --provider gitlab
@@ -250,6 +250,7 @@ Use the least-privilege token that covers the commands you run:
 | Actions enable/disable commands | Repository Actions write access. |
 | GitLab audit | A token with read API access to the selected projects and protected/security endpoints. |
 | Gitea / Forgejo audit | Repository read access; admin-only endpoints require repository administration visibility. |
+| Bitbucket Cloud audit | Repository read access; the branch-restriction and explicit-permission checks require repository admin. |
 
 Classic GitHub PATs commonly use `repo` for private repositories and `read:org`/`admin:org` only when the selected organization checks require them. Prefer a fine-grained token limited to the target repositories and endpoint permissions.
 
