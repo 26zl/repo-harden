@@ -25,7 +25,7 @@ No release has been tagged yet, so everything below is unreleased.
 ### Fixed
 
 - `THIRD_PARTY_LICENSES.txt` lists the runtime module versions that are
-  actually built (`github.com/cli/go-gh/v2 v2.16.2`, `golang.org/x/sync
+  actually built (`github.com/cli/go-gh/v2 v2.17.0`, `golang.org/x/sync
   v0.24.0`) and the Go 1.26.11 standard library, so the CI license policy
   check passes again.
 
