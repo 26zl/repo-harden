@@ -526,13 +526,13 @@ func TestCollectHardenRejectsUnverifiedSuccessfulApply(t *testing.T) {
 }
 
 func TestPriorStateRestoredAcceptsEquivalentCompliantAlternative(t *testing.T) {
-	if !priorStateRestored(DetectResult{Status: StatusCompliant, Prior: "not-configured"}, "not-configured") {
+	if !priorStateRestored(Control{}, DetectResult{Status: StatusCompliant, Prior: "not-configured"}, "not-configured") {
 		t.Fatal("an exact restored state that remains compliant through an alternative setup must be accepted")
 	}
-	if priorStateRestored(DetectResult{Status: StatusCompliant}, "") {
+	if priorStateRestored(Control{}, DetectResult{Status: StatusCompliant}, "") {
 		t.Fatal("an empty prior must not make an unrelated compliant state look restored")
 	}
-	if priorStateRestored(DetectResult{Status: StatusSkipped, Prior: "not-configured"}, "not-configured") {
+	if priorStateRestored(Control{}, DetectResult{Status: StatusSkipped, Prior: "not-configured"}, "not-configured") {
 		t.Fatal("an unverifiable result must not count as restored")
 	}
 }

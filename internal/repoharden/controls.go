@@ -47,6 +47,8 @@ type Control struct {
 	ValidatePrior func(prior string) error
 	// MatchesHardened limits revert to the exact configuration derived from the captured prior, so revert never overwrites later drift.
 	MatchesHardened func(result DetectResult, prior string) bool
+	// SamePrior reports whether two captured priors describe the same setting; nil compares them as strings.
+	SamePrior func(a, b string) bool
 }
 
 var baseline []Control

@@ -388,6 +388,7 @@ func init() {
 		MatchesHardened: func(result DetectResult, prior string) bool {
 			return rulesetMatchesAppliedPrior(result, prior)
 		},
+		SamePrior: sameRulesetPrior,
 	})
 }
 

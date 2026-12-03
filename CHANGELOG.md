@@ -28,5 +28,11 @@ No release has been tagged yet, so everything below is unreleased.
   actually built (`github.com/cli/go-gh/v2 v2.17.0`, `golang.org/x/sync
   v0.24.0`) and the Go 1.26.11 standard library, so the CI license policy
   check passes again.
+- `harden`, `revert`, and `codify` compare the managed `branch-protection`
+  ruleset by the settings repo-harden writes instead of GitHub's raw JSON. An
+  empty `bypass_actors` list, the three merge methods GitHub lists for an
+  unrestricted pull-request rule, and a new `updated_at` no longer make a
+  successful harden end as `unknown`, a successful revert fail verification,
+  or `codify` refuse a ruleset that `harden` created.
 
 [Unreleased]: https://github.com/26zl/repo-harden/commits/main
