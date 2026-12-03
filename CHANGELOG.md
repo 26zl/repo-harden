@@ -34,5 +34,8 @@ No release has been tagged yet, so everything below is unreleased.
   unrestricted pull-request rule, and a new `updated_at` no longer make a
   successful harden end as `unknown`, a successful revert fail verification,
   or `codify` refuse a ruleset that `harden` created.
+- `harden` and `revert` accept GitHub's `202 Accepted` answer to a CodeQL
+  default-setup update and verify the result, instead of counting the
+  repository as failed after the change was applied.
 
 [Unreleased]: https://github.com/26zl/repo-harden/commits/main

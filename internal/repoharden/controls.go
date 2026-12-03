@@ -116,6 +116,15 @@ func githubStatus(err error) int {
 	return 0
 }
 
+// acceptedAsSuccess clears the error go-github returns for 202 Accepted; callers verify the queued change by detecting again.
+func acceptedAsSuccess(err error) error {
+	var accepted *github.AcceptedError
+	if errors.As(err, &accepted) {
+		return nil
+	}
+	return err
+}
+
 func endpointUnavailable(err error) bool {
 	switch githubStatus(err) {
 	case http.StatusNotFound, http.StatusUnprocessableEntity:

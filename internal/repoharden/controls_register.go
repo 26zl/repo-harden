@@ -480,7 +480,7 @@ func init() {
 			Apply: func(ctx context.Context, c *github.Client, owner, name string) error {
 				_, _, err := c.CodeScanning.UpdateDefaultSetupConfiguration(ctx, owner, name,
 					&github.UpdateDefaultSetupConfigurationOptions{State: "configured"})
-				return err
+				return acceptedAsSuccess(err)
 			},
 			Revert: func(ctx context.Context, c *github.Client, owner, name, prior string) error {
 				if prior == "configured" {
@@ -488,7 +488,7 @@ func init() {
 				}
 				_, _, err := c.CodeScanning.UpdateDefaultSetupConfiguration(ctx, owner, name,
 					&github.UpdateDefaultSetupConfigurationOptions{State: "not-configured"})
-				return err
+				return acceptedAsSuccess(err)
 			},
 			MatchesHardened: func(result DetectResult, _ string) bool {
 				return result.Status == StatusCompliant && result.Prior == "configured"
