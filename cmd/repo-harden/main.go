@@ -1,5 +1,5 @@
-// Command repo-harden audits, hardens, and reverts repository security
-// settings across GitHub, GitLab, Gitea, and Forgejo.
+// Command repo-harden audits repository security settings on GitHub, GitLab,
+// Gitea, Forgejo, and Bitbucket Cloud, and hardens and reverts them on GitHub.
 package main
 
 import "github.com/26zl/repo-harden/internal/repoharden"

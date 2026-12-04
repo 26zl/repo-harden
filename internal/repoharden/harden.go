@@ -187,14 +187,14 @@ func collectHarden(ctx context.Context, c *github.Client, o *opts, repos []*gith
 						if serr := recorder.setPhase(entry, HardenPhaseApplied); serr != nil {
 							applyErr = errors.Join(applyErr, fmt.Errorf("mark applied state: %w", serr))
 						}
-					case priorStateRestored(after, entry.Prior):
+					case priorStateRestored(ctl, after, entry.Prior):
 						if serr := recorder.remove(entry); serr != nil {
 							applyErr = errors.Join(applyErr, fmt.Errorf("remove unchanged pending state: %w", serr))
 						}
 					case after.Status == StatusGap:
 						if rerr := ctl.Revert(gctx, c, owner, name, entry.Prior); rerr == nil {
 							restored := ctl.Detect(gctx, c, owner, name, r)
-							if !priorStateRestored(restored, entry.Prior) {
+							if !priorStateRestored(ctl, restored, entry.Prior) {
 								_ = recorder.setPhase(entry, HardenPhaseUnknown)
 								applyErr = errors.Join(applyErr, fmt.Errorf("compensating rollback could not be verified (%s: %s)", restored.Status, sanitizeDetail(restored.Detail)))
 							} else if serr := recorder.remove(entry); serr != nil {
@@ -306,11 +306,18 @@ func matchesHardenedState(ctl Control, result DetectResult, prior string) bool {
 	return result.Status == StatusCompliant
 }
 
-func priorStateRestored(result DetectResult, prior string) bool {
-	if result.Status == StatusGap {
-		return result.Prior == prior
+func samePrior(ctl Control, a, b string) bool {
+	if ctl.SamePrior != nil {
+		return ctl.SamePrior(a, b)
 	}
-	return result.Status == StatusCompliant && prior != "" && result.Prior == prior
+	return a == b
+}
+
+func priorStateRestored(ctl Control, result DetectResult, prior string) bool {
+	if result.Status == StatusGap {
+		return samePrior(ctl, result.Prior, prior)
+	}
+	return result.Status == StatusCompliant && prior != "" && samePrior(ctl, result.Prior, prior)
 }
 
 func revertEntries(ctx context.Context, c *github.Client, o *opts, entries []HardenEntry) []HardenEntry {
@@ -343,7 +350,7 @@ func revertEntries(ctx context.Context, c *github.Client, o *opts, entries []Har
 				return nil
 			}
 			current := ctl.Detect(gctx, c, owner, name, repo)
-			if current.Status == StatusGap && current.Prior == e.Prior {
+			if current.Status == StatusGap && samePrior(ctl, current.Prior, e.Prior) {
 				return nil
 			}
 			if e.Phase != HardenPhaseApplied {
@@ -368,7 +375,7 @@ func revertEntries(ctx context.Context, c *github.Client, o *opts, entries []Har
 			err = ctl.Revert(gctx, c, owner, name, e.Prior)
 			if err == nil {
 				after := ctl.Detect(gctx, c, owner, name, repo)
-				if !priorStateRestored(after, e.Prior) {
+				if !priorStateRestored(ctl, after, e.Prior) {
 					err = fmt.Errorf("post-revert verification failed (%s: %s)", after.Status, sanitizeDetail(after.Detail))
 				}
 			}

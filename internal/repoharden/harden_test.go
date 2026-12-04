@@ -526,13 +526,13 @@ func TestCollectHardenRejectsUnverifiedSuccessfulApply(t *testing.T) {
 }
 
 func TestPriorStateRestoredAcceptsEquivalentCompliantAlternative(t *testing.T) {
-	if !priorStateRestored(DetectResult{Status: StatusCompliant, Prior: "not-configured"}, "not-configured") {
+	if !priorStateRestored(Control{}, DetectResult{Status: StatusCompliant, Prior: "not-configured"}, "not-configured") {
 		t.Fatal("an exact restored state that remains compliant through an alternative setup must be accepted")
 	}
-	if priorStateRestored(DetectResult{Status: StatusCompliant}, "") {
+	if priorStateRestored(Control{}, DetectResult{Status: StatusCompliant}, "") {
 		t.Fatal("an empty prior must not make an unrelated compliant state look restored")
 	}
-	if priorStateRestored(DetectResult{Status: StatusSkipped, Prior: "not-configured"}, "not-configured") {
+	if priorStateRestored(Control{}, DetectResult{Status: StatusSkipped, Prior: "not-configured"}, "not-configured") {
 		t.Fatal("an unverifiable result must not count as restored")
 	}
 }
@@ -562,6 +562,66 @@ func TestRevertEntriesAcceptsCodeScanningAdvancedSetup(t *testing.T) {
 	})
 	if len(remaining) != 0 || defaultSetup != "not-configured" {
 		t.Fatalf("remaining=%+v defaultSetup=%q, want verified advanced-setup restoration", remaining, defaultSetup)
+	}
+}
+
+func TestCodeScanningHardenAndRevertAcceptQueuedDefaultSetup(t *testing.T) {
+	defaultSetup := "not-configured"
+	patches := 0
+	client := mustClient(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/repos/me/app":
+			return jsonResponse(`{"full_name":"me/app","default_branch":"main"}`), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/repos/me/app/code-scanning/default-setup":
+			return jsonResponse(fmt.Sprintf(`{"state":%q}`, defaultSetup)), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/repos/me/app/code-scanning/analyses":
+			return jsonResponse(`[]`), nil
+		case req.Method == http.MethodPatch && req.URL.Path == "/repos/me/app/code-scanning/default-setup":
+			body, err := io.ReadAll(req.Body)
+			if err != nil {
+				return nil, err
+			}
+			patches++
+			defaultSetup = "configured"
+			if strings.Contains(string(body), `"not-configured"`) {
+				defaultSetup = "not-configured"
+			}
+			return &http.Response{
+				StatusCode: http.StatusAccepted,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader(`{"run_id":42,"run_url":"https://api.github.com/repos/me/app/actions/runs/42"}`)),
+				Request:    req,
+			}, nil
+		default:
+			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody, Request: req}, nil
+		}
+	})})
+	path := filepath.Join(t.TempDir(), "harden.json")
+	recorder := newHardenRecorder(path, testStateScope, nil)
+	repos := []*github.Repository{{FullName: github.Ptr("me/app"), DefaultBranch: github.Ptr("main")}}
+	var (
+		applied, failed int
+		hardenErr       error
+	)
+	_ = captureStdout(t, func() {
+		applied, _, failed, hardenErr = collectHarden(context.Background(), client, &opts{concurrency: 1, only: "code-scanning"}, repos, recorder)
+	})
+	if hardenErr != nil {
+		t.Fatal(hardenErr)
+	}
+	entries, err := loadHardenState(path, testStateScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if applied != 1 || failed != 0 || len(entries) != 1 || entries[0].Phase != HardenPhaseApplied || defaultSetup != "configured" {
+		t.Fatalf("applied=%d failed=%d state=%+v setup=%q, want a verified applied entry after 202 Accepted", applied, failed, entries, defaultSetup)
+	}
+	var remaining []HardenEntry
+	_ = captureStdout(t, func() {
+		remaining = revertEntries(context.Background(), client, &opts{concurrency: 1}, entries)
+	})
+	if len(remaining) != 0 || defaultSetup != "not-configured" || patches != 2 {
+		t.Fatalf("remaining=%+v setup=%q patches=%d, want a verified revert after 202 Accepted", remaining, defaultSetup, patches)
 	}
 }
 

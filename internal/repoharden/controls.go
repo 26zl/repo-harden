@@ -47,6 +47,8 @@ type Control struct {
 	ValidatePrior func(prior string) error
 	// MatchesHardened limits revert to the exact configuration derived from the captured prior, so revert never overwrites later drift.
 	MatchesHardened func(result DetectResult, prior string) bool
+	// SamePrior reports whether two captured priors describe the same setting; nil compares them as strings.
+	SamePrior func(a, b string) bool
 }
 
 var baseline []Control
@@ -112,6 +114,15 @@ func githubStatus(err error) int {
 		return ghErr.Response.StatusCode
 	}
 	return 0
+}
+
+// acceptedAsSuccess clears the error go-github returns for 202 Accepted; callers verify the queued change by detecting again.
+func acceptedAsSuccess(err error) error {
+	var accepted *github.AcceptedError
+	if errors.As(err, &accepted) {
+		return nil
+	}
+	return err
 }
 
 func endpointUnavailable(err error) bool {
