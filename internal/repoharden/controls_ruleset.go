@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/go-github/v88/github"
@@ -106,6 +107,38 @@ func stringSliceContains(values []string, want string) bool {
 	return false
 }
 
+// comparableRules encodes rules with an unrestricted merge-method list left out and a restricted one sorted,
+// because GitHub lists all three merge methods for a pull_request rule that does not restrict them.
+func comparableRules(rules *github.RepositoryRulesetRules) string {
+	if rules == nil || rules.PullRequest == nil {
+		return encodePrior(rules)
+	}
+	normalized := *rules
+	pullRequest := *rules.PullRequest
+	pullRequest.AllowedMergeMethods = restrictedMergeMethods(pullRequest.AllowedMergeMethods)
+	normalized.PullRequest = &pullRequest
+	return encodePrior(&normalized)
+}
+
+func restrictedMergeMethods(methods []github.PullRequestMergeMethod) []github.PullRequestMergeMethod {
+	seen := map[github.PullRequestMergeMethod]bool{}
+	for _, method := range methods {
+		seen[method] = true
+	}
+	if len(seen) == 0 || (len(seen) == 3 && seen[github.PullRequestMergeMethodMerge] &&
+		seen[github.PullRequestMergeMethodSquash] && seen[github.PullRequestMergeMethodRebase]) {
+		return nil
+	}
+	restricted := make([]github.PullRequestMergeMethod, 0, len(seen))
+	for method := range seen {
+		restricted = append(restricted, method)
+	}
+	slices.Sort(restricted)
+	return restricted
+}
+
+// rulesetConfigEqual compares the settings Apply and Revert write; GitHub reports a ruleset written
+// without bypass actors with an empty list, so an absent list and an empty one are equal.
 func rulesetConfigEqual(a, b *github.RepositoryRuleset) bool {
 	if a == nil || b == nil || a.Name != b.Name || a.Enforcement != b.Enforcement {
 		return false
@@ -113,9 +146,39 @@ func rulesetConfigEqual(a, b *github.RepositoryRuleset) bool {
 	if at, bt := a.GetTarget(), b.GetTarget(); at == nil || bt == nil || *at != *bt {
 		return false
 	}
-	return encodePrior(a.Conditions) == encodePrior(b.Conditions) &&
-		encodePrior(a.Rules) == encodePrior(b.Rules) &&
+	sameBypassActors := (len(a.BypassActors) == 0 && len(b.BypassActors) == 0) ||
 		encodePrior(a.BypassActors) == encodePrior(b.BypassActors)
+	return sameBypassActors &&
+		encodePrior(a.Conditions) == encodePrior(b.Conditions) &&
+		comparableRules(a.Rules) == comparableRules(b.Rules)
+}
+
+// sameRulesetPrior compares what Revert restores, because a captured ruleset also carries
+// server-managed fields such as updated_at that change with every write.
+func sameRulesetPrior(a, b string) bool {
+	if a == b {
+		return true
+	}
+	first, firstOK := decodeRulesetPrior(a)
+	second, secondOK := decodeRulesetPrior(b)
+	if !firstOK || !secondOK {
+		return false
+	}
+	if first == nil || second == nil {
+		return first == nil && second == nil
+	}
+	return rulesetConfigEqual(first, second)
+}
+
+func decodeRulesetPrior(prior string) (*github.RepositoryRuleset, bool) {
+	if s := strings.TrimSpace(prior); s == "" || s == "null" {
+		return nil, true
+	}
+	var ruleset github.RepositoryRuleset
+	if json.Unmarshal([]byte(prior), &ruleset) != nil {
+		return nil, false
+	}
+	return &ruleset, true
 }
 
 func rulesetMatchesAppliedPrior(result DetectResult, prior string) bool {
@@ -152,7 +215,7 @@ func rulesetMatchesManagedSpec(rs *github.RepositoryRuleset) bool {
 		return false
 	}
 	spec := managedRulesetSpec("", "")
-	return encodePrior(rs.Conditions) == encodePrior(spec.Conditions) && encodePrior(rs.Rules) == encodePrior(spec.Rules)
+	return encodePrior(rs.Conditions) == encodePrior(spec.Conditions) && comparableRules(rs.Rules) == comparableRules(spec.Rules)
 }
 
 func managedRulesetValid(rs *github.RepositoryRuleset, branch string) bool {
