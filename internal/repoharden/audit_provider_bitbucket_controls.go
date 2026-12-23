@@ -312,12 +312,15 @@ func analyzeBitbucketPipeline(content string) (bitbucketPipelineAnalysis, error)
 		}
 		add(&result.mutablePipes, "pipe "+ref)
 	}
+	// Anchors can make the node graph cyclic or exponentially large, so walk each node once.
+	walked := map[*yaml.Node]bool{}
 	var walk func(node *yaml.Node)
 	walk = func(node *yaml.Node) {
 		node = resolveAlias(node)
-		if node == nil {
+		if node == nil || walked[node] {
 			return
 		}
+		walked[node] = true
 		switch node.Kind {
 		case yaml.DocumentNode, yaml.SequenceNode:
 			for _, child := range node.Content {
