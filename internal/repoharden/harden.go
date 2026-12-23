@@ -98,10 +98,13 @@ func (r *hardenRecorder) remove(e HardenEntry) error {
 	return nil
 }
 
-// hardenPlan records what a dry pass would change, for the confirmation prompt.
+// hardenPlan is what the confirmation prompt showed; the write pass changes nothing else.
 type hardenPlan struct {
-	repos map[string]bool
+	repos    map[string]bool
+	settings map[hardenSetting]bool
 }
+
+type hardenSetting struct{ repo, control string }
 
 var (
 	confirmInput    io.Reader = os.Stdin
@@ -111,25 +114,25 @@ var (
 	}
 )
 
-// confirmHarden shows what harden would change and asks before anything is written.
-func confirmHarden(ctx context.Context, c *github.Client, o *opts, repos []*github.Repository) error {
-	plan := &hardenPlan{repos: map[string]bool{}}
+// confirmHarden shows what harden would change, asks before anything is written and returns the approved plan.
+func confirmHarden(ctx context.Context, c *github.Client, o *opts, repos []*github.Repository) (*hardenPlan, error) {
+	plan := &hardenPlan{repos: map[string]bool{}, settings: map[hardenSetting]bool{}}
 	preview := *o
 	preview.dryRun = true
 	preview.plan = plan
 	changes, _, _, err := collectHarden(ctx, c, &preview, repos, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if changes == 0 {
-		return nil
+		return plan, nil
 	}
 	fmt.Printf("\nThis will change %d settings in %d repositories.\nApply them? [y/N] ", changes, len(plan.repos))
 	answer, _ := bufio.NewReader(confirmInput).ReadString('\n')
 	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-		return errors.New("aborted; nothing was changed")
+		return nil, errors.New("aborted; nothing was changed")
 	}
-	return nil
+	return plan, nil
 }
 
 func collectHarden(ctx context.Context, c *github.Client, o *opts, repos []*github.Repository, recorder *hardenRecorder) (applied, skipped, failed int, err error) {
@@ -175,14 +178,23 @@ func collectHarden(ctx context.Context, c *github.Client, o *opts, repos []*gith
 					mu.Unlock()
 					continue
 				}
+				setting := hardenSetting{r.GetFullName(), ctl.Key}
+				if o.plan != nil && !o.dryRun && !o.plan.settings[setting] {
+					mu.Lock()
+					skipped++
+					fmt.Printf("%-6s %s :: %s (not in the confirmed changes; run harden again)\n", actionLabel(o, "skip"), r.GetFullName(), ctl.Key)
+					mu.Unlock()
+					continue
+				}
 				hint := ""
 				if res.Prior != "" && !strings.HasPrefix(res.Prior, "{") {
 					hint = "  (was: " + res.Prior + ")"
 				}
 				mu.Lock()
 				fmt.Printf("%s %s :: %s%s\n", actionLabel(o, "harden"), r.GetFullName(), ctl.Key, hint)
-				if o.plan != nil {
+				if o.plan != nil && o.dryRun {
 					o.plan.repos[r.GetFullName()] = true
+					o.plan.settings[setting] = true
 				}
 				if o.dryRun {
 					applied++
@@ -282,9 +294,13 @@ func cmdHarden(ctx context.Context, c *github.Client, o *opts) error {
 		return nil
 	}
 	if !o.yes {
-		if err := confirmHarden(ctx, c, o, repos); err != nil {
+		plan, err := confirmHarden(ctx, c, o, repos)
+		if err != nil {
 			return err
 		}
+		confirmed := *o
+		confirmed.plan = plan
+		o = &confirmed
 	}
 	path, err := hardenStateFilePath(o)
 	if err != nil {

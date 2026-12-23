@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -732,5 +733,62 @@ func TestCmdHardenAsksBeforeWriting(t *testing.T) {
 	}
 	if _, err := run("", false, true); err != nil || !applied {
 		t.Fatalf("--yes without a terminal: err=%v applied=%v", err, applied)
+	}
+}
+
+func TestCmdHardenChangesOnlyWhatThePromptShowed(t *testing.T) {
+	saved, savedInput, savedTerminal := baseline, confirmInput, stdinIsTerminal
+	t.Cleanup(func() { baseline, confirmInput, stdinIsTerminal = saved, savedInput, savedTerminal })
+	stdinIsTerminal = func() bool { return true }
+	client := mockClient(map[string]string{
+		"GET /user/repos": `[{"full_name":"me/app","owner":{"login":"me"}},{"full_name":"me/lib","owner":{"login":"me"}}]`,
+		"GET /user":       `{"login":"tester","id":42}`,
+	})
+	for name, tc := range map[string]struct {
+		failFirst []string
+		answer    string
+		want      []string
+	}{
+		"a failed check is left alone after yes": {[]string{"lib"}, "y\n", []string{"app"}},
+		"no prompt means no change":              {[]string{"app", "lib"}, "", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failing := map[string]bool{}
+			for _, repo := range tc.failFirst {
+				failing[repo] = true
+			}
+			hardened := map[string]bool{}
+			var applied []string
+			baseline = []Control{{
+				Key: "test-control",
+				Detect: func(_ context.Context, _ *github.Client, _, repo string, _ *github.Repository) DetectResult {
+					if failing[repo] {
+						delete(failing, repo)
+						return DetectResult{Status: StatusError, Detail: "temporary failure"}
+					}
+					if hardened[repo] {
+						return DetectResult{Status: StatusCompliant}
+					}
+					return DetectResult{Status: StatusGap, Prior: "off"}
+				},
+				Apply: func(_ context.Context, _ *github.Client, _, repo string) error {
+					hardened[repo] = true
+					applied = append(applied, repo)
+					return nil
+				},
+				Revert:        func(context.Context, *github.Client, string, string, string) error { return nil },
+				ValidatePrior: func(string) error { return nil },
+			}}
+			confirmInput = strings.NewReader(tc.answer)
+			o := &opts{host: "github.com", stateFile: filepath.Join(t.TempDir(), "h.json"), concurrency: 1}
+			var err error
+			_ = captureStdout(t, func() { err = cmdHarden(context.Background(), client, o) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(applied, tc.want) {
+				t.Fatalf("changed %v, want %v", applied, tc.want)
+			}
+		})
 	}
 }

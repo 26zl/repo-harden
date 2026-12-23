@@ -18,8 +18,8 @@ No release has been tagged yet, so everything below is unreleased.
 
 - **Behaviour change:** `harden` now shows how many settings it will change in how many
   repositories and asks before writing. `--yes` (`-y`) skips the prompt, and without a terminal
-  on stdin (or with `--token-stdin`) `harden` refuses to run unless `--yes` is given.
-  `--dry-run` is unchanged.
+  on stdin (or with `--token-stdin`) `harden` refuses to run unless `--yes` is given. Only the
+  settings shown before the question are changed. `--dry-run` is unchanged.
 - Require Go 1.26.11 (`go.mod`, README) to pick up the standard-library fixes
   for GO-2026-6809 (`crypto/x509`), GO-2026-6617 and GO-2026-6859 (`net/http`)
   reported by govulncheck in CI.
@@ -39,8 +39,8 @@ No release has been tagged yet, so everything below is unreleased.
   refer to themselves, or expand exponentially, no longer crashes the whole
   audit with a stack overflow or exhausts memory; each node is visited once.
 - `audit --format markdown` escapes Markdown and HTML in every cell, so a
-  workflow file name or API-supplied text cannot inject links, images or tags
-  into a report posted to GitHub. The table output also strips control
+  workflow file name or API-supplied text cannot inject disguised links, images
+  or tags into a report posted to GitHub. The table output also strips control
   sequences from the repository and control columns.
 - `secret-scanning` reports `skipped` instead of a critical `gap` for a
   repository whose security settings GitHub hides from tokens without admin
