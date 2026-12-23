@@ -24,6 +24,23 @@ No release has been tagged yet, so everything below is unreleased.
 
 ### Fixed
 
+- A workflow, `.gitlab-ci.yml` or `bitbucket-pipelines.yml` whose YAML anchors
+  refer to themselves, or expand exponentially, no longer crashes the whole
+  audit with a stack overflow or exhausts memory; each node is visited once.
+- `audit --format markdown` escapes Markdown and HTML in every cell, so a
+  workflow file name or API-supplied text cannot inject links, images or tags
+  into a report posted to GitHub. The table output also strips control
+  sequences from the repository and control columns.
+- `secret-scanning` reports `skipped` instead of a critical `gap` for a
+  repository whose security settings GitHub hides from tokens without admin
+  access, and `harden` no longer tries to change it.
+- `workflow-injection` also flags `github.event.pages`,
+  `github.event.workflow_run.pull_requests` and
+  `github.event.pull_request.head.repo.default_branch`.
+- CI no longer fails on the Go 1.26.11 standard library advisories
+  (GO-2026-7049, -7051, -7052) and on staticcheck 0.7.0 reading Go 1.27 export
+  data: `go.mod` requires Go 1.27.5, `go-gh` is 2.17.1 and staticcheck is
+  v0.8.2. This replaces the failing Dependabot update for `go-gh`.
 - `THIRD_PARTY_LICENSES.txt` lists the runtime module versions that are
   actually built (`github.com/cli/go-gh/v2 v2.17.0`, `golang.org/x/sync
   v0.24.0`) and the Go 1.26.11 standard library, so the CI license policy
