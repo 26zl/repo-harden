@@ -218,6 +218,8 @@ var injectionContexts = []string{
 	"github.event.head_commit.message", "github.event.head_commit.author",
 	"github.event.commits",
 	"github.event.pull_request.head.ref", "github.event.pull_request.head.label",
+	"github.event.pull_request.head.repo.default_branch",
+	"github.event.pages", "github.event.workflow_run.pull_requests",
 	"github.head_ref",
 	"github.event.workflow_run.head_branch", "github.event.workflow_run.display_title",
 	"github.event.workflow_run.head_commit.message", "github.event.workflow_run.head_commit.author",
