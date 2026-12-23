@@ -16,6 +16,10 @@ No release has been tagged yet, so everything below is unreleased.
 
 ### Changed
 
+- **Behaviour change:** `harden` now shows how many settings it will change in how many
+  repositories and asks before writing. `--yes` (`-y`) skips the prompt, and without a terminal
+  on stdin (or with `--token-stdin`) `harden` refuses to run unless `--yes` is given.
+  `--dry-run` is unchanged.
 - Require Go 1.26.11 (`go.mod`, README) to pick up the standard-library fixes
   for GO-2026-6809 (`crypto/x509`), GO-2026-6617 and GO-2026-6859 (`net/http`)
   reported by govulncheck in CI.
@@ -24,6 +28,10 @@ No release has been tagged yet, so everything below is unreleased.
 
 ### Fixed
 
+- GitLab `branch-protection-full` lists the protected-branch rules and matches the default branch
+  against exact names and `*` wildcards, instead of reading a 404 for the branch name as "not
+  protected". When several rules match, the most permissive one controls the branch, as GitLab
+  documents. Gitea and Forgejo report `skipped` when matching rules disagree.
 - A workflow, `.gitlab-ci.yml` or `bitbucket-pipelines.yml` whose YAML anchors
   refer to themselves, or expand exponentially, no longer crashes the whole
   audit with a stack overflow or exhausts memory; each node is visited once.

@@ -1,9 +1,11 @@
 package repoharden
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -96,6 +98,40 @@ func (r *hardenRecorder) remove(e HardenEntry) error {
 	return nil
 }
 
+// hardenPlan records what a dry pass would change, for the confirmation prompt.
+type hardenPlan struct {
+	repos map[string]bool
+}
+
+var (
+	confirmInput    io.Reader = os.Stdin
+	stdinIsTerminal           = func() bool {
+		info, err := os.Stdin.Stat()
+		return err == nil && info.Mode()&os.ModeCharDevice != 0
+	}
+)
+
+// confirmHarden shows what harden would change and asks before anything is written.
+func confirmHarden(ctx context.Context, c *github.Client, o *opts, repos []*github.Repository) error {
+	plan := &hardenPlan{repos: map[string]bool{}}
+	preview := *o
+	preview.dryRun = true
+	preview.plan = plan
+	changes, _, _, err := collectHarden(ctx, c, &preview, repos, nil)
+	if err != nil {
+		return err
+	}
+	if changes == 0 {
+		return nil
+	}
+	fmt.Printf("\nThis will change %d settings in %d repositories.\nApply them? [y/N] ", changes, len(plan.repos))
+	answer, _ := bufio.NewReader(confirmInput).ReadString('\n')
+	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+		return errors.New("aborted; nothing was changed")
+	}
+	return nil
+}
+
 func collectHarden(ctx context.Context, c *github.Client, o *opts, repos []*github.Repository, recorder *hardenRecorder) (applied, skipped, failed int, err error) {
 	stopSpinner()
 	controls, err := selectedControls(o)
@@ -145,6 +181,9 @@ func collectHarden(ctx context.Context, c *github.Client, o *opts, repos []*gith
 				}
 				mu.Lock()
 				fmt.Printf("%s %s :: %s%s\n", actionLabel(o, "harden"), r.GetFullName(), ctl.Key, hint)
+				if o.plan != nil {
+					o.plan.repos[r.GetFullName()] = true
+				}
 				if o.dryRun {
 					applied++
 					mu.Unlock()
@@ -224,6 +263,9 @@ func collectHarden(ctx context.Context, c *github.Client, o *opts, repos []*gith
 }
 
 func cmdHarden(ctx context.Context, c *github.Client, o *opts) error {
+	if !o.dryRun && !o.yes && (o.tokenStdin || !stdinIsTerminal()) {
+		return usageErr("harden changes repository settings; confirm with --yes when stdin is not a terminal, or preview with --dry-run")
+	}
 	repos, err := listRepos(ctx, c, o)
 	if err != nil {
 		return err
@@ -238,6 +280,11 @@ func cmdHarden(ctx context.Context, c *github.Client, o *opts) error {
 			return exitError(1)
 		}
 		return nil
+	}
+	if !o.yes {
+		if err := confirmHarden(ctx, c, o, repos); err != nil {
+			return err
+		}
 	}
 	path, err := hardenStateFilePath(o)
 	if err != nil {
