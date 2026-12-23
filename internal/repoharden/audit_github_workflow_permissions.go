@@ -82,20 +82,22 @@ func workflowPermissionIssue(content string) string {
 }
 
 var workflowPermissionAccess = map[string]map[string]bool{
-	"actions":         {"read": true, "write": true, "none": true},
-	"attestations":    {"read": true, "write": true, "none": true},
-	"checks":          {"read": true, "write": true, "none": true},
-	"contents":        {"read": true, "write": true, "none": true},
-	"deployments":     {"read": true, "write": true, "none": true},
-	"discussions":     {"read": true, "write": true, "none": true},
-	"id-token":        {"write": true, "none": true},
-	"issues":          {"read": true, "write": true, "none": true},
-	"models":          {"read": true, "none": true},
-	"packages":        {"read": true, "write": true, "none": true},
-	"pages":           {"read": true, "write": true, "none": true},
-	"pull-requests":   {"read": true, "write": true, "none": true},
-	"security-events": {"read": true, "write": true, "none": true},
-	"statuses":        {"read": true, "write": true, "none": true},
+	"actions":             {"read": true, "write": true, "none": true},
+	"artifact-metadata":   {"read": true, "write": true, "none": true},
+	"attestations":        {"read": true, "write": true, "none": true},
+	"checks":              {"read": true, "write": true, "none": true},
+	"contents":            {"read": true, "write": true, "none": true},
+	"deployments":         {"read": true, "write": true, "none": true},
+	"discussions":         {"read": true, "write": true, "none": true},
+	"id-token":            {"write": true, "none": true},
+	"issues":              {"read": true, "write": true, "none": true},
+	"models":              {"read": true, "none": true},
+	"packages":            {"read": true, "write": true, "none": true},
+	"pages":               {"read": true, "write": true, "none": true},
+	"pull-requests":       {"read": true, "write": true, "none": true},
+	"repository-projects": {"read": true, "write": true, "none": true},
+	"security-events":     {"read": true, "write": true, "none": true},
+	"statuses":            {"read": true, "write": true, "none": true},
 }
 
 func permTooBroad(permission any) string {

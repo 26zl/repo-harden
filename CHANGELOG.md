@@ -28,6 +28,9 @@ No release has been tagged yet, so everything below is unreleased.
 
 ### Fixed
 
+- Workflow token-permission audit no longer reports `repository-projects` and
+  `artifact-metadata` as invalid scopes, and the release-tag ruleset check accepts
+  `refs/tags/*` and `refs/tags/**` as covering all tags.
 - GitLab `branch-protection-full` lists the protected-branch rules and matches the default branch
   against exact names and `*` wildcards, instead of reading a 404 for the branch name as "not
   protected". When several rules match, the most permissive one controls the branch, as GitLab

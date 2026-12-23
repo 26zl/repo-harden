@@ -326,7 +326,7 @@ func rulesetTargetsReleaseTags(rs *github.RepositoryRuleset) bool {
 	}
 	for _, pattern := range conditions.Include {
 		switch pattern {
-		case "~ALL", "refs/tags/v*", "refs/tags/v**":
+		case "~ALL", "refs/tags/*", "refs/tags/**", "refs/tags/**/*", "refs/tags/v*", "refs/tags/v**":
 			return true
 		}
 	}
