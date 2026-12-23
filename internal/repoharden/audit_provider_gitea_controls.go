@@ -27,28 +27,42 @@ func auditGiteaBranchProtection(ctx context.Context, c *restClient, provider str
 		}
 		return providerRow(provider, "repo", repo.FullName, "branch-protection-full", "Default branch is protected", "high", StatusError, err.Error(), "Protect the default branch.")
 	}
+	// Gitea applies one rule per branch, chosen by its own priority order, which the API does not
+	// expose reliably; so every matching rule must reach the same verdict, or the result is unknown.
+	var verdicts []string
 	for _, p := range protections {
+		matches := false
 		for _, ruleName := range []string{p.RuleName, p.BranchName} {
-			if ruleName == "" {
-				continue
-			}
-			if ruleName == repo.DefaultBranch || globMatch(ruleName, repo.DefaultBranch) {
-				var issues []string
-				if p.EnablePush {
-					issues = append(issues, "direct push enabled")
-				}
-				if p.EnableForcePush {
-					issues = append(issues, "force push enabled")
-				}
-				if p.RequiredApprovals < 1 {
-					issues = append(issues, "no required approval")
-				}
-				if len(issues) > 0 {
-					return providerRow(provider, "repo", repo.FullName, "branch-protection-full", "Default branch protection is complete", "high", StatusGap, strings.Join(issues, "; "), "Disable direct/force pushes and require at least one approval.")
-				}
-				return providerRow(provider, "repo", repo.FullName, "branch-protection-full", "Default branch protection is complete", "high", StatusCompliant, "direct/force pushes disabled and approval required", "Protect the default branch.")
+			if ruleName != "" && (ruleName == repo.DefaultBranch || globMatch(ruleName, repo.DefaultBranch)) {
+				matches = true
 			}
 		}
+		if !matches {
+			continue
+		}
+		var issues []string
+		if p.EnablePush {
+			issues = append(issues, "direct push enabled")
+		}
+		if p.EnableForcePush {
+			issues = append(issues, "force push enabled")
+		}
+		if p.RequiredApprovals < 1 {
+			issues = append(issues, "no required approval")
+		}
+		verdicts = append(verdicts, strings.Join(issues, "; "))
+	}
+	if len(verdicts) > 0 {
+		for _, v := range verdicts[1:] {
+			if v != verdicts[0] {
+				return providerRow(provider, "repo", repo.FullName, "branch-protection-full", "Default branch protection is complete", "high", StatusSkipped,
+					fmt.Sprintf("%d protection rules match the default branch with different settings; which one applies cannot be determined", len(verdicts)), "Keep one protection rule for the default branch.")
+			}
+		}
+		if verdicts[0] != "" {
+			return providerRow(provider, "repo", repo.FullName, "branch-protection-full", "Default branch protection is complete", "high", StatusGap, verdicts[0], "Disable direct/force pushes and require at least one approval.")
+		}
+		return providerRow(provider, "repo", repo.FullName, "branch-protection-full", "Default branch protection is complete", "high", StatusCompliant, "direct/force pushes disabled and approval required", "Protect the default branch.")
 	}
 	return providerRow(provider, "repo", repo.FullName, "branch-protection-full", "Default branch is protected", "high", StatusGap, "no default branch protection found", "Protect the default branch.")
 }

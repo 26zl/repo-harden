@@ -12,8 +12,9 @@ func auditGitLabBranchProtection(ctx context.Context, c *restClient, p gitlabPro
 	if p.DefaultBranch == "" {
 		return providerRow("gitlab", "repo", p.PathWithNamespace, "branch-protection-full", "Default branch is protected", "high", StatusSkipped, "no default branch", "Protect the default branch and require merge requests.")
 	}
-	var out struct {
-		AllowForcePush   bool `json:"allow_force_push"`
+	type protectedBranch struct {
+		Name             string `json:"name"`
+		AllowForcePush   bool   `json:"allow_force_push"`
 		PushAccessLevels []struct {
 			AccessLevel int  `json:"access_level"`
 			UserID      *int `json:"user_id"`
@@ -21,25 +22,38 @@ func auditGitLabBranchProtection(ctx context.Context, c *restClient, p gitlabPro
 			DeployKeyID *int `json:"deploy_key_id"`
 		} `json:"push_access_levels"`
 	}
-	_, err := c.get(ctx, gitlabProjectPath(p, "/protected_branches/"+url.PathEscape(p.DefaultBranch)), nil, &out)
+	// Wildcard rules are listed under their pattern, so every page has to be matched against the branch.
+	rules, err := gitlabPaged[protectedBranch](ctx, c, gitlabProjectPath(p, "/protected_branches"), nil)
 	if err != nil {
-		if httpNotFound(err) {
-			return providerRow("gitlab", "repo", p.PathWithNamespace, "branch-protection-full", "Default branch is protected", "high", StatusGap, "default branch is not protected", "Protect the default branch and require merge requests.")
-		}
-		if httpPermissionDenied(err) || httpUnsupported(err) {
+		if httpUnavailable(err) {
 			return providerRow("gitlab", "repo", p.PathWithNamespace, "branch-protection-full", "Default branch is protected", "high", StatusSkipped, "branch protection could not be verified with this token/API", "Protect the default branch and require merge requests.")
 		}
 		return providerRow("gitlab", "repo", p.PathWithNamespace, "branch-protection-full", "Default branch is protected", "high", StatusError, err.Error(), "Protect the default branch and require merge requests.")
 	}
+	// When several rules match, the most permissive one controls the branch.
+	matched := 0
+	var forcePush, directPush bool
+	for _, rule := range rules {
+		if !gitlabBranchRuleMatches(rule.Name, p.DefaultBranch) {
+			continue
+		}
+		matched++
+		forcePush = forcePush || rule.AllowForcePush
+		for _, access := range rule.PushAccessLevels {
+			if access.AccessLevel > 0 || access.UserID != nil || access.GroupID != nil || access.DeployKeyID != nil {
+				directPush = true
+			}
+		}
+	}
+	if matched == 0 {
+		return providerRow("gitlab", "repo", p.PathWithNamespace, "branch-protection-full", "Default branch is protected", "high", StatusGap, "no project protected-branch rule matches the default branch (group-level rules are not checked)", "Protect the default branch and require merge requests.")
+	}
 	var issues []string
-	if out.AllowForcePush {
+	if forcePush {
 		issues = append(issues, "force push allowed")
 	}
-	for _, access := range out.PushAccessLevels {
-		if access.AccessLevel > 0 || access.UserID != nil || access.GroupID != nil || access.DeployKeyID != nil {
-			issues = append(issues, "direct push access remains")
-			break
-		}
+	if directPush {
+		issues = append(issues, "direct push access remains")
 	}
 	if len(issues) > 0 {
 		return providerRow("gitlab", "repo", p.PathWithNamespace, "branch-protection-full", "Default branch protection is complete", "high", StatusGap, strings.Join(issues, "; "), "Disallow direct/force pushes and require at least one merge-request approval.")
@@ -296,4 +310,29 @@ func auditGitLabDependencies(ctx context.Context, c *restClient, p gitlabProject
 		return providerRow("gitlab", "repo", p.PathWithNamespace, "dependency-sbom", "Dependency inventory/SBOM is available", "medium", StatusError, err.Error(), "Enable dependency scanning or SBOM export.")
 	}
 	return providerRow("gitlab", "repo", p.PathWithNamespace, "dependency-sbom", "Dependency inventory/SBOM is available", "medium", StatusCompliant, fmt.Sprintf("%d dependencies visible", len(deps)), "Enable dependency scanning or SBOM export.")
+}
+
+// gitlabBranchRuleMatches reports whether a protected-branch rule name equals the branch or is a
+// wildcard that matches it. GitLab wildcards use only "*", which also matches "/"; matching is case-sensitive.
+func gitlabBranchRuleMatches(rule, branch string) bool {
+	if rule == "" {
+		return false
+	}
+	if !strings.Contains(rule, "*") {
+		return rule == branch
+	}
+	parts := strings.Split(rule, "*")
+	if !strings.HasPrefix(branch, parts[0]) {
+		return false
+	}
+	rest := branch[len(parts[0]):]
+	last := parts[len(parts)-1]
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(rest, part)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(part):]
+	}
+	return strings.HasSuffix(rest, last) && len(rest) >= len(last)
 }
