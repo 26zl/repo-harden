@@ -522,3 +522,15 @@ func TestRenderAuditMarkdownPinsHeader(t *testing.T) {
 		t.Fatalf("markdown table header changed:\n%s", out)
 	}
 }
+
+func TestRenderAuditMarkdownNeutralizesUntrustedText(t *testing.T) {
+	rows := []auditRow{{
+		Control: "workflow-injection", Severity: "high", Status: string(StatusGap), Repo: "me/app",
+		Detail: "evil.yml (![x](https://tracker.example/p.png) <img src=x onerror=1> `cmd` *b* a|b)",
+	}}
+	out := captureStdout(t, func() { renderAuditMarkdown(rows, 1) })
+	want := "evil.yml (\\!\\[x\\](https://tracker.example/p.png) &lt;img src=x onerror=1&gt; \\`cmd\\` \\*b\\* a\\|b)"
+	if !strings.Contains(out, want) {
+		t.Fatalf("markdown output not neutralized, want %q in:\n%s", want, out)
+	}
+}
