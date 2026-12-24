@@ -3,7 +3,7 @@
 > **Audit, harden, and manage your repositories — from one static binary.**
 > Read-only security posture across **GitHub, GitLab, Gitea, Forgejo & Bitbucket Cloud** · reversible GitHub hardening · bulk GitHub Actions control.
 
-[![CI](https://github.com/26zl/repo-harden/actions/workflows/ci.yml/badge.svg)](https://github.com/26zl/repo-harden/actions/workflows/ci.yml) [![Go Reference](https://pkg.go.dev/badge/github.com/26zl/repo-harden.svg)](https://pkg.go.dev/github.com/26zl/repo-harden) ![Go 1.26.11+](https://img.shields.io/badge/Go-1.26.11%2B-00ADD8?logo=go&logoColor=white) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/26zl/repo-harden/actions/workflows/ci.yml/badge.svg)](https://github.com/26zl/repo-harden/actions/workflows/ci.yml) [![Go Reference](https://pkg.go.dev/badge/github.com/26zl/repo-harden.svg)](https://pkg.go.dev/github.com/26zl/repo-harden) ![Go 1.27.5+](https://img.shields.io/badge/Go-1.27.5%2B-00ADD8?logo=go&logoColor=white) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ```text
                        _                _
@@ -39,7 +39,7 @@ repo-harden audit --provider gitlab
 
 # Preview the GitHub fixes, apply them, undo them
 repo-harden harden --dry-run
-repo-harden harden
+repo-harden harden                         # shows the change count and asks; --yes skips the prompt
 repo-harden revert
 ```
 
@@ -50,7 +50,7 @@ repo-harden revert
 | Command | What it does |
 | --- | --- |
 | `audit` | Read-only posture scan. Multi-forge via `--provider`. `--format table\|json\|markdown\|sarif\|badge`, `--exit-code`/`--fail-below`/`--diff` for CI. |
-| `harden` | Apply the auto-fixable baseline controls (8 of them) and save revert state first. GitHub only. `--dry-run`, `--only`/`--skip`. |
+| `harden` | Apply the auto-fixable baseline controls (8 of them) and save revert state first. GitHub only. `--dry-run`, `--only`/`--skip`; asks for confirmation unless `--yes` (required without a terminal). |
 | `revert` | Restore verified changes from host/account-bound recovery state. GitHub only. |
 | `codify` | Emit the provider-supported subset of the baseline as Terraform/OpenTofu HCL with import blocks. GitHub only. |
 | `controls` | List every baseline control and whether it is auto-fixable and reversible. Offline, no token. |
@@ -237,7 +237,7 @@ history.
 
 ## Requirements & install
 
-- Go 1.26.11+ (declared in `go.mod`; with the default `GOTOOLCHAIN=auto` the right toolchain is fetched automatically)
+- Go 1.27.5+ (declared in `go.mod`; with the default `GOTOOLCHAIN=auto` the right toolchain is fetched automatically)
 - A token for the forge you target: [`gh`](https://cli.github.com/) logged in (`gh auth login`) or `GITHUB_TOKEN`; `GITLAB_TOKEN` / `GITEA_TOKEN` / `FORGEJO_TOKEN` (Forgejo falls back to `GITEA_TOKEN`) / `BITBUCKET_TOKEN` for those providers
 
 Use the least-privilege token that covers the commands you run:

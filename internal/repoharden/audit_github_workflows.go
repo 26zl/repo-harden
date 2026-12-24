@@ -125,9 +125,15 @@ func workflowUsesAction(content, actionPrefix string) (bool, error) {
 	if err := yaml.Unmarshal([]byte(content), &root); err != nil {
 		return false, err
 	}
+	// Anchors can make the node graph cyclic or exponentially large, so visit each node once.
+	seen := map[*yaml.Node]bool{}
 	var visit func(*yaml.Node) bool
 	visit = func(node *yaml.Node) bool {
-		if node.Kind == yaml.AliasNode && node.Alias != nil {
+		if node == nil || seen[node] {
+			return false
+		}
+		seen[node] = true
+		if node.Kind == yaml.AliasNode {
 			return visit(node.Alias)
 		}
 		if node.Kind == yaml.MappingNode {

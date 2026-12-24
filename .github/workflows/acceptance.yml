@@ -122,4 +122,4 @@ jobs:
           }
           trap cleanup EXIT
           printf '%s' "$TOKEN" | "$RUNNER_TEMP/repo-harden" harden \
-            --host "$HOST" --repo "$REPOSITORY" --token-stdin
+            --host "$HOST" --repo "$REPOSITORY" --yes --token-stdin

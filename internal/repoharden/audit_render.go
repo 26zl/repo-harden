@@ -54,7 +54,7 @@ func renderAuditTable(rows []auditRow, repoCount int, o *opts) {
 			}
 		}
 		fmt.Printf("\n%s  %s\n",
-			colorize(o, colorCyan, target),
+			colorize(o, colorCyan, sanitizeDetail(target)),
 			colorize(o, colorGray, auditScoreText(grp)))
 		printAuditRows(display, o)
 	}
@@ -87,7 +87,7 @@ func printAuditRows(rows []auditRow, o *opts) {
 			{"  " + sym, "  " + glyph(o, r.Status)},
 			{r.Severity, severityLabel(o, r.Severity)},
 			{r.Status, statusLabel(o, r.Status)},
-			{r.Control, r.Control},
+			{sanitizeDetail(r.Control), sanitizeDetail(r.Control)},
 			{detail, detail},
 		})
 	}
@@ -203,8 +203,26 @@ func renderAuditMarkdown(rows []auditRow, repoCount int) {
 	}
 }
 
+// markdownEscape makes untrusted text inert in a Markdown table cell: no links,
+// images, inline HTML or emphasis, whatever a repository or workflow is named.
 func markdownEscape(s string) string {
-	return strings.ReplaceAll(sanitizeDetail(s), "|", "\\|")
+	var b strings.Builder
+	for _, r := range sanitizeDetail(s) {
+		switch r {
+		case '<':
+			b.WriteString("&lt;")
+		case '>':
+			b.WriteString("&gt;")
+		case '&':
+			b.WriteString("&amp;")
+		case '\\', '`', '*', '_', '[', ']', '|', '~', '!':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func auditSARIF(rows []auditRow) map[string]any {

@@ -63,6 +63,8 @@ type opts struct {
 	only            string
 	skip            string
 	showIdentifiers bool
+	yes             bool
+	plan            *hardenPlan
 }
 
 func Main() {
@@ -111,6 +113,8 @@ func Main() {
 	fs.StringVar(&o.only, "only", "", "")
 	fs.StringVar(&o.skip, "skip", "", "")
 	fs.BoolVar(&o.showIdentifiers, "show-identifiers", false, "")
+	fs.BoolVar(&o.yes, "yes", false, "")
+	fs.BoolVar(&o.yes, "y", false, "")
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			usage(os.Stdout)
@@ -239,6 +243,7 @@ Commands:
   status                     Show workflow counts by state across repos
   audit                      Scan all repos against the hardening baseline
   harden                     Apply the free baseline and save recovery state
+                             (asks for confirmation; --dry-run previews)
   revert                     Restore verified changes recorded by harden
   controls                   List baseline controls (fixable + reversible)
   codify                     Emit the baseline as Terraform/OpenTofu HCL with
@@ -279,6 +284,8 @@ Options:
   --stale-days <n>           audit: stale repository threshold (default: 180)
   --state-file <path>        Override the state file (harden, revert,
                              disable-all, enable-all)
+  --yes, -y                  harden: apply without the confirmation prompt
+                             (required when stdin is not a terminal)
   --only <keys>              Only run these controls (comma-separated keys)
   --skip <keys>              Skip these controls (comma-separated keys)
   --show-identifiers         Include secret/variable, collaborator, and

@@ -438,6 +438,23 @@ func TestSecretScanningDetectPublic(t *testing.T) {
 	}
 }
 
+func TestSecretScanningSkippedWhenSettingsHiddenFromNonAdmin(t *testing.T) {
+	ctl := controlByKey(t, "secret-scanning")
+	client := mockClient(map[string]string{
+		"GET /repos/me/app": `{"private":false,"permissions":{"admin":false,"push":true}}`,
+	})
+	got := ctl.Detect(context.Background(), client, "me", "app", &github.Repository{Private: github.Ptr(false)})
+	if got.Status != StatusSkipped {
+		t.Fatalf("public repo without admin visibility: got %s, want skipped", got.Status)
+	}
+	admin := mockClient(map[string]string{
+		"GET /repos/me/app": `{"private":false,"permissions":{"admin":true},"security_and_analysis":{"secret_scanning":{"status":"disabled"}}}`,
+	})
+	if got := ctl.Detect(context.Background(), admin, "me", "app", &github.Repository{Private: github.Ptr(false)}); got.Status != StatusGap {
+		t.Fatalf("admin with disabled scanning: got %s, want gap", got.Status)
+	}
+}
+
 func TestSecretScanningApplyEnables(t *testing.T) {
 	var method, body string
 	client := mustClient(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {

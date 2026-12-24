@@ -410,6 +410,10 @@ func init() {
 				if repo.GetPrivate() && secretStatus == "" && pushStatus == "" {
 					return DetectResult{Status: StatusSkipped, Detail: "private repo - requires license or admin-visible security settings"}
 				}
+				// GitHub returns security_and_analysis only to repository admins; its absence is not a gap.
+				if secretStatus == "" && pushStatus == "" && !full.GetPermissions().GetAdmin() && !repo.GetPermissions().GetAdmin() {
+					return DetectResult{Status: StatusSkipped, Detail: "security settings are not visible without repository admin access"}
+				}
 				prior := secretScanningPrior{
 					SecretScanning: githubStatusOrDisabled(secretStatus),
 					PushProtection: githubStatusOrDisabled(pushStatus),

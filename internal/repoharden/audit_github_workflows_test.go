@@ -189,6 +189,13 @@ jobs:
           script: |
             console.log(` + "`${{ github.event.comment.body }}`" + `)
 `, []string{"github.event.comment.body"}},
+		{"workflow_run linked PR branch", `
+on: workflow_run
+jobs:
+  ci:
+    steps:
+      - run: echo "${{ github.event.workflow_run.pull_requests[0].head.ref }}"
+`, []string{"github.event.workflow_run.pull_requests"}},
 		{"multiline run with head ref", `
 on: pull_request_target
 jobs:

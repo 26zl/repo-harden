@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -307,7 +308,7 @@ func TestAuditGitLabBranchProtectionClassifies(t *testing.T) {
 		want   ControlStatus
 	}{
 		{"protected", http.StatusOK, StatusCompliant},
-		{"unprotected", http.StatusNotFound, StatusGap},
+		{"endpoint not found", http.StatusNotFound, StatusSkipped},
 		{"forbidden", http.StatusForbidden, StatusSkipped},
 		{"unsupported", http.StatusMethodNotAllowed, StatusSkipped},
 		{"server-error", http.StatusInternalServerError, StatusError},
@@ -320,7 +321,7 @@ func TestAuditGitLabBranchProtectionClassifies(t *testing.T) {
 						_, _ = w.Write([]byte(`[{"approvals_required":1}]`))
 						return
 					}
-					_, _ = w.Write([]byte(`{"name":"main","allow_force_push":false,"push_access_levels":[{"access_level":0}]}`))
+					_, _ = w.Write([]byte(`[{"name":"main","allow_force_push":false,"push_access_levels":[{"access_level":0}]}]`))
 					return
 				}
 				http.Error(w, "x", tc.status)
@@ -522,7 +523,7 @@ func TestAuditGitLabBranchProtectionRequiresApplicableApprovalRule(t *testing.T)
 					_, _ = w.Write([]byte(test.rules))
 					return
 				}
-				_, _ = w.Write([]byte(`{"name":"main","allow_force_push":false,"push_access_levels":[{"access_level":0}]}`))
+				_, _ = w.Write([]byte(`[{"name":"main","allow_force_push":false,"push_access_levels":[{"access_level":0}]}]`))
 			}))
 			defer srv.Close()
 			client := &restClient{baseURL: srv.URL, token: "t", header: "PRIVATE-TOKEN", client: srv.Client()}
@@ -970,6 +971,95 @@ func TestAuditGiteaWorkflowsRequiresAtLeastOneValidFile(t *testing.T) {
 			row := giteaWorkflowsRowForTest(client, repo)
 			if row.Status != string(test.want) {
 				t.Fatalf("status=%s detail=%q, want %s", row.Status, row.Detail, test.want)
+			}
+		})
+	}
+}
+
+func TestAuditGitLabBranchProtectionMatchesRulesByPattern(t *testing.T) {
+	strict := `{"name":"main","allow_force_push":false,"push_access_levels":[{"access_level":0}]}`
+	tests := []struct {
+		name  string
+		pages [][]string
+		want  ControlStatus
+	}{
+		{"exact rule only", [][]string{{strict}}, StatusCompliant},
+		{"wildcard rule only", [][]string{{`{"name":"ma*","allow_force_push":false,"push_access_levels":[{"access_level":0}]}`}}, StatusCompliant},
+		{"star rule only", [][]string{{`{"name":"*","allow_force_push":false,"push_access_levels":[{"access_level":0}]}`}}, StatusCompliant},
+		{"strict exact plus permissive wildcard", [][]string{{strict, `{"name":"*","allow_force_push":false,"push_access_levels":[{"access_level":40}]}`}}, StatusGap},
+		{"strict exact plus force-push wildcard", [][]string{{strict, `{"name":"ma*","allow_force_push":true,"push_access_levels":[{"access_level":0}]}`}}, StatusGap},
+		{"permissive exact plus strict wildcard", [][]string{{`{"name":"main","allow_force_push":false,"push_access_levels":[{"access_level":30}]}`, `{"name":"*","allow_force_push":false,"push_access_levels":[{"access_level":0}]}`}}, StatusGap},
+		{"rule for other branches only", [][]string{{`{"name":"release/*","push_access_levels":[{"access_level":0}]}`, `{"name":"dev","push_access_levels":[{"access_level":0}]}`}}, StatusGap},
+		{"no rules", [][]string{{}}, StatusGap},
+		{"matching rule on the second page", [][]string{{`{"name":"dev"}`}, {strict}}, StatusCompliant},
+		{"permissive rule on the second page", [][]string{{strict}, {`{"name":"m*","push_access_levels":[{"user_id":7}]}`}}, StatusGap},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/approval_rules") {
+					_, _ = w.Write([]byte(`[{"approvals_required":1}]`))
+					return
+				}
+				page := 1
+				if v := r.URL.Query().Get("page"); v != "" {
+					page, _ = strconv.Atoi(v)
+				}
+				if page < len(test.pages) {
+					w.Header().Set("X-Next-Page", strconv.Itoa(page+1))
+				}
+				_, _ = w.Write([]byte("[" + strings.Join(test.pages[page-1], ",") + "]"))
+			}))
+			defer srv.Close()
+			client := &restClient{baseURL: srv.URL, token: "t", header: "PRIVATE-TOKEN", client: srv.Client()}
+			row := auditGitLabBranchProtection(context.Background(), client, gitlabProject{ID: 1, PathWithNamespace: "g/app", DefaultBranch: "main"})
+			if row.Status != string(test.want) {
+				t.Fatalf("status=%s detail=%q, want %s", row.Status, row.Detail, test.want)
+			}
+		})
+	}
+}
+
+func TestGitLabBranchRuleMatches(t *testing.T) {
+	for rule, want := range map[string]bool{
+		"main": true, "ma*": true, "*": true, "*in": true, "m*n": true, "mai*n": true, "main*n": false,
+		"Main": false, "main*x": false, "": false, "ma*in*": true, "mainx": false,
+	} {
+		if got := gitlabBranchRuleMatches(rule, "main"); got != want {
+			t.Errorf("rule %q: got %v, want %v", rule, got, want)
+		}
+	}
+	if !gitlabBranchRuleMatches("release/*", "release/1.0/x") {
+		t.Error("GitLab's * also matches a slash")
+	}
+}
+
+func TestAuditGiteaBranchProtectionMultipleMatchingRules(t *testing.T) {
+	strict := `{"rule_name":"main","enable_push":false,"enable_force_push":false,"required_approvals":1}`
+	loose := `{"rule_name":"ma*","enable_push":true,"required_approvals":0}`
+	for name, tc := range map[string]struct {
+		body string
+		want ControlStatus
+	}{
+		"one strict rule":           {"[" + strict + "]", StatusCompliant},
+		"two agreeing rules":        {"[" + strict + "," + strings.Replace(strict, `"main"`, `"ma*"`, 1) + "]", StatusCompliant},
+		"strict and loose disagree": {"[" + strict + "," + loose + "]", StatusSkipped},
+		"only a loose rule":         {"[" + loose + "]", StatusGap},
+		"other branch only":         {`[{"rule_name":"dev","required_approvals":1}]`, StatusGap},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("page") != "" && r.URL.Query().Get("page") != "1" {
+					_, _ = w.Write([]byte("[]"))
+					return
+				}
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			client := &restClient{baseURL: srv.URL, token: "t", header: "Authorization", prefix: "token ", client: srv.Client()}
+			row := auditGiteaBranchProtection(context.Background(), client, "gitea", giteaRepo{FullName: "me/app", DefaultBranch: "main"})
+			if row.Status != string(tc.want) {
+				t.Fatalf("status=%s detail=%q, want %s", row.Status, row.Detail, tc.want)
 			}
 		})
 	}

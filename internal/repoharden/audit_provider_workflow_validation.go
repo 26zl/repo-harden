@@ -22,7 +22,7 @@ func gitlabApprovalRuleAppliesToBranch(rule gitlabApprovalRule, branch string) b
 	}
 	for _, protectedBranch := range rule.ProtectedBranches {
 		pattern := strings.TrimSpace(protectedBranch.Name)
-		if pattern == branch || (pattern != "" && globMatch(pattern, branch)) {
+		if gitlabBranchRuleMatches(pattern, branch) {
 			return true
 		}
 	}

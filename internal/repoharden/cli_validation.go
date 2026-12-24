@@ -56,6 +56,9 @@ func validateCommandInvocation(cmd string, args []string, o *opts) error {
 	if o.staleDaysSet && cmd != "audit" {
 		return errors.New("--stale-days is only supported by audit")
 	}
+	if o.yes && cmd != "harden" {
+		return errors.New("--yes is only supported by harden")
+	}
 	if o.stateFile != "" {
 		switch cmd {
 		case "harden", "revert", "disable-all", "enable-all":
